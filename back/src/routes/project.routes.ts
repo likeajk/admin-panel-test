@@ -164,22 +164,50 @@ projectRouter.put("/:id", (req, res) => {
 
 // DELETE /api/projects/:id
 projectRouter.delete("/:id", (req, res) => {
-  const id = Number(req.params.id);
-  const projects = readProjects();
-  const index = projects.findIndex((p) => p.id === id);
-  if (index === -1)
-    return res.status(404).json({ error: "Project not found" });
+  try {
+    const id = Number(req.params.id);
 
-  const deleted = projects.splice(index, 1)[0];
-  writeProjects(projects);
+    if (isNaN(id)) {
+      return res.status(400).json({ error: "Invalid project ID" });
+    }
 
-  // 🔹 Create notification
-  createNotification(
-    "Project Deleted",
-    `Project "${deleted.name}" has been deleted.`
-  );
+    const projects = readProjects();
+    const index = projects.findIndex((p) => p.id === id);
 
-  res.json({ message: "Project deleted" });
+    if (index === -1) {
+      return res.status(404).json({ error: "Project not found" });
+    }
+
+    const deletedProject = projects.splice(index, 1)[0];
+
+    // Try writing updated list
+    try {
+      writeProjects(projects);
+    } catch (err) {
+      console.error("Error writing projects.json:", err);
+      return res.status(500).json({ error: "Failed to save updated project list" });
+    }
+
+    // Try creating notification
+    try {
+      createNotification(
+        "Project Deleted",
+        `Project "${deletedProject.name}" has been deleted.`
+      );
+    } catch (err) {
+      console.error("Error creating notification:", err);
+      // Not fatal — we still continue
+    }
+
+    res.json({ message: "Project deleted" });
+
+  } catch (err) {
+    console.error("DELETE /projects/:id failed:", err);
+    res.status(500).json({
+      error: "Internal Server Error",
+      detail: err instanceof Error ? err.message : err,
+    });
+  }
 });
 
 // ============================================================
